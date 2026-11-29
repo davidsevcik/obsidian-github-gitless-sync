@@ -985,7 +985,9 @@ export default class SyncManager {
     if (
       actions.some(
         (action) =>
-          action.type === "download" && action.filePath === GITIGNORE_FILE_NAME,
+          action.type === "download" &&
+          action.filePath === GITIGNORE_FILE_NAME &&
+          files[GITIGNORE_FILE_NAME],
       )
     ) {
       // The remote .gitignore is newer than ours. Its rules must be applied to
@@ -1008,6 +1010,39 @@ export default class SyncManager {
         (resolution) => !this.gitignore.ignores(resolution.filePath),
       );
       actions = await determineActions();
+    }
+
+    // A download must have a blob in the tree we fetched. If the manifest
+    // mentions a file that is no longer there, treat it as a remote deletion
+    // and determine the actions again instead of passing undefined to
+    // downloadFile. This also protects against a stale conflict choice.
+    const missingDownloads = actions
+      .filter((action) => action.type === "download" && !files[action.filePath])
+      .map((action) => action.filePath);
+    if (missingDownloads.length > 0) {
+      await this.logger.warn(
+        "Remote files missing from Git tree",
+        missingDownloads,
+      );
+      for (const filePath of missingDownloads) {
+        delete remoteMetadata.files[filePath];
+      }
+      conflictActions = conflictActions.filter(
+        (action) => !missingDownloads.includes(action.filePath),
+      );
+      conflictResolutions = conflictResolutions.filter(
+        (resolution) => !missingDownloads.includes(resolution.filePath),
+      );
+      actions = await determineActions();
+    }
+
+    const unresolvedDownload = actions.find(
+      (action) => action.type === "download" && !files[action.filePath],
+    );
+    if (unresolvedDownload) {
+      throw new Error(
+        `Cannot download ${unresolvedDownload.filePath}: file is missing from the Git tree`,
+      );
     }
 
     if (actions.length === 0) {
