@@ -95,7 +95,7 @@ What `run` gets:
   - Through the Obsidian API, so the plugin gets events: `create`, `modify`, `rename`, `delete`.
   - On disk, like another app would: `write`, `remove`. If Obsidian is running and the file is not hidden they wait for Obsidian to notice.
   - Reading: `read`, `readBytes`, `files`, `metadata`, `logTail`.
-  - `isSyncing` tells whether a sync is running, also one the plugin started by itself on startup or on interval.
+  - `isSyncing` tells whether a sync is running, also one the plugin started by itself on startup or on interval. `recordNotices` starts recording the notices shown, also by those syncs, and `recordedNotices` returns their texts.
   - `sync()` syncs like the "Sync with GitHub" command and returns the notices it showed. A sync showing an error fails the scenario, unless `expectError` is set. A conflict fails it too, unless `conflicts` says how to resolve it: `"keep-local"`, `"keep-remote"` or a map from path to content.
   - `disablePlugin`, `enablePlugin`.
   - `startSync()` syncs with the real conflicts view: it returns once the sync has started, and `result()` waits for the end. Resolve the conflicts with `window` meanwhile.

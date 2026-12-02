@@ -91,6 +91,8 @@ function describeChanges(
     .join(", ");
 }
 
+export const NOTHING_TO_SYNC = "Nothing to sync";
+
 /**
  * Builds the text shown to the user when a sync is done, it tells what
  * has been sent to the remote repository and what has been received.
@@ -121,7 +123,7 @@ export function buildSyncSummary(
     );
   }
   if (lines.length === 0) {
-    return "Nothing to sync";
+    return NOTHING_TO_SYNC;
   }
   return `Sync successful\n${lines.join("\n")}`;
 }

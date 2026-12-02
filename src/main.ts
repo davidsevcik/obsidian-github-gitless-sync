@@ -154,7 +154,7 @@ export default class GitHubSyncPlugin extends Plugin {
       name: "Sync with GitHub",
       repeatable: false,
       icon: "refresh-cw",
-      callback: this.sync.bind(this),
+      callback: () => this.sync(),
     });
 
     this.addCommand({
@@ -166,7 +166,10 @@ export default class GitHubSyncPlugin extends Plugin {
     });
   }
 
-  async sync() {
+  /**
+   * @param quiet See SyncManager.sync, it doesn't apply to the first sync
+   */
+  async sync({ quiet = false } = {}) {
     if (!this.isConfigured()) {
       new Notice("Sync plugin not configured");
       return;
@@ -197,22 +200,23 @@ export default class GitHubSyncPlugin extends Plugin {
       }
       notice.hide();
     } else {
-      await this.syncManager.sync();
+      await this.syncManager.sync({ quiet });
     }
     this.updateStatusBarItem();
   }
 
   /**
    * Syncs the plugin starts by itself, on startup and on interval.
+   * @param quiet See SyncManager.sync
    */
-  async autoSync() {
+  async autoSync({ quiet = false } = {}) {
     // The first sync decides whether the local files or the remote ones are
     // kept, the user must start it. Without settings there's nothing to sync
     // with, and a notice every time would only be noise.
     if (!this.isConfigured() || this.settings.firstSync) {
       return;
     }
-    await this.sync();
+    await this.sync({ quiet });
   }
 
   async onunload() {
@@ -277,7 +281,7 @@ export default class GitHubSyncPlugin extends Plugin {
     this.syncRibbonIcon = this.addRibbonIcon(
       "refresh-cw",
       "Sync with GitHub",
-      this.sync.bind(this),
+      () => this.sync(),
     );
   }
 
@@ -338,9 +342,10 @@ export default class GitHubSyncPlugin extends Plugin {
       return;
     }
     // Not awaited, a sync may wait for the user to resolve conflicts. One
-    // starting while another runs does nothing.
+    // starting while another runs does nothing. Quiet, as it may sync every
+    // minute.
     this.syncIntervalId = window.setInterval(
-      () => this.autoSync(),
+      () => this.autoSync({ quiet: true }),
       this.syncIntervalMs(),
     );
   }
@@ -366,8 +371,8 @@ export default class GitHubSyncPlugin extends Plugin {
     }
     // Restarted so the interval doesn't fire right after this sync
     this.updateSyncInterval();
-    // Not awaited, like the interval
-    this.autoSync();
+    // Not awaited and quiet, like the interval
+    this.autoSync({ quiet: true });
   }
 
   async reset() {

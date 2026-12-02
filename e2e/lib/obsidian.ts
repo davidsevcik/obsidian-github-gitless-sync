@@ -413,6 +413,37 @@ export class Device {
   }
 
   /**
+   * Starts recording the notices shown from now on, also by syncs the plugin
+   * started by itself. Read them with recordedNotices.
+   */
+  async recordNotices() {
+    await this.evaluate(
+      `window.__e2eNoticeObserver?.disconnect();
+       const shown = (window.__e2eNotices = []);
+       const observer = new MutationObserver((mutations) => {
+         for (const m of mutations) {
+           for (const node of m.addedNodes) {
+             if (node instanceof HTMLElement) {
+               shown.push(...(node.matches(".notice") ? [node] : node.querySelectorAll(".notice")));
+             }
+           }
+         }
+       });
+       observer.observe(document.body, { childList: true, subtree: true });
+       window.__e2eNoticeObserver = observer;`,
+    );
+  }
+
+  /**
+   * Texts of the notices shown since recordNotices, in order.
+   */
+  async recordedNotices(): Promise<string[]> {
+    return this.evaluate<string[]>(
+      `return (window.__e2eNotices ?? []).map((n) => (n.textContent ?? "").trim());`,
+    );
+  }
+
+  /**
    * Whether a sync is running, also one the plugin started by itself.
    */
   async isSyncing(): Promise<boolean> {

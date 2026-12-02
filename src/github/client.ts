@@ -1,4 +1,4 @@
-import { requestUrl } from "obsidian";
+import { RequestUrlParam, RequestUrlResponse, requestUrl } from "obsidian";
 import Logger from "src/logger";
 import { GitHubSyncSettings } from "src/settings/settings";
 import { retryUntil } from "src/utils";
@@ -62,11 +62,28 @@ class GithubAPIError extends Error {
   }
 }
 
+/**
+ * GitHub couldn't be reached, e.g. because the device is offline.
+ */
+export class NetworkError extends Error {}
+
 export default class GithubClient {
   constructor(
     private settings: GitHubSyncSettings,
     private logger: Logger,
   ) {}
+
+  /**
+   * Sends a request, the params must not throw on error statuses.
+   */
+  private async request(params: RequestUrlParam): Promise<RequestUrlResponse> {
+    try {
+      return await requestUrl(params);
+    } catch (err) {
+      // With throw: false requestUrl throws only when it gets no response
+      throw new NetworkError(err instanceof Error ? err.message : String(err));
+    }
+  }
 
   headers() {
     return {
@@ -95,7 +112,7 @@ export default class GithubClient {
     const headSha = await this.getBranchHeadSha({ retry, maxRetries });
     const response = await retryUntil(
       async () => {
-        return requestUrl({
+        return this.request({
           url: `https://api.github.com/repos/${this.settings.githubOwner}/${this.settings.githubRepo}/git/trees/${headSha}?recursive=1`,
           headers: this.headers(),
           throw: false,
@@ -144,7 +161,7 @@ export default class GithubClient {
   }) {
     const response = await retryUntil(
       async () => {
-        return requestUrl({
+        return this.request({
           url: `https://api.github.com/repos/${this.settings.githubOwner}/${this.settings.githubRepo}/git/trees`,
           headers: this.headers(),
           method: "POST",
@@ -191,7 +208,7 @@ export default class GithubClient {
   }): Promise<string> {
     const response = await retryUntil(
       async () => {
-        return requestUrl({
+        return this.request({
           url: `https://api.github.com/repos/${this.settings.githubOwner}/${this.settings.githubRepo}/git/commits`,
           headers: this.headers(),
           method: "POST",
@@ -227,7 +244,7 @@ export default class GithubClient {
   async getBranchHeadSha({ retry = false, maxRetries = 5 } = {}) {
     const response = await retryUntil(
       async () => {
-        return requestUrl({
+        return this.request({
           // The branch head changes at every sync so we must never get a cached
           // response. The header should be enough, the timestamp makes the URL
           // unique in case the platform ignores it.
@@ -268,7 +285,7 @@ export default class GithubClient {
   }) {
     const response = await retryUntil(
       async () => {
-        return requestUrl({
+        return this.request({
           url: `https://api.github.com/repos/${this.settings.githubOwner}/${this.settings.githubRepo}/git/refs/heads/${this.settings.githubBranch}`,
           headers: this.headers(),
           method: "PATCH",
@@ -322,7 +339,7 @@ export default class GithubClient {
   }): Promise<CreatedBlob> {
     const response = await retryUntil(
       async () => {
-        return requestUrl({
+        return this.request({
           url: `https://api.github.com/repos/${this.settings.githubOwner}/${this.settings.githubRepo}/git/blobs`,
           headers: this.headers(),
           method: "POST",
@@ -365,7 +382,7 @@ export default class GithubClient {
   }): Promise<BlobFile> {
     const response = await retryUntil(
       async () => {
-        return requestUrl({
+        return this.request({
           url: `https://api.github.com/repos/${this.settings.githubOwner}/${this.settings.githubRepo}/git/blobs/${sha}`,
           headers: this.headers(),
           throw: false,
@@ -409,7 +426,7 @@ export default class GithubClient {
   }) {
     const response = await retryUntil(
       async () => {
-        return requestUrl({
+        return this.request({
           url: `https://api.github.com/repos/${this.settings.githubOwner}/${this.settings.githubRepo}/contents/${path}`,
           headers: this.headers(),
           method: "PUT",
@@ -447,7 +464,7 @@ export default class GithubClient {
   } = {}): Promise<ArrayBuffer> {
     const response = await retryUntil(
       async () => {
-        return requestUrl({
+        return this.request({
           url: `https://api.github.com/repos/${this.settings.githubOwner}/${this.settings.githubRepo}/zipball/${this.settings.githubBranch}`,
           headers: this.headers(),
           method: "GET",
