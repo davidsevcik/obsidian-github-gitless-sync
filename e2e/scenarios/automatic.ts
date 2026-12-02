@@ -4,8 +4,8 @@ import { expectLocal, expectRemote, scenario } from "../lib/scenario";
 import { Device } from "../lib/obsidian";
 import { sleep, waitFor } from "../lib/vm";
 
-// The shortest interval is a minute
-const INTERVAL_WAIT_MS = 120_000;
+// The scenarios use the shortest interval, a minute
+const INTERVAL_MS = 60_000;
 
 /**
  * Waits for a sync the plugin started to bring the file and to end.
@@ -31,11 +31,13 @@ export default [
     tags: ["regression"],
     settings: { syncOnStartup: true },
     async run({ a, remote, obsidian, step }) {
-      await step("change the remote and the vault while Obsidian is closed", () =>
-        obsidian.whileClosed(async () => {
-          await remote.commit({ write: { "Remote.md": "from remote\n" } });
-          await a.write("Local.md", "from local\n");
-        }),
+      await step(
+        "change the remote and the vault while Obsidian is closed",
+        () =>
+          obsidian.whileClosed(async () => {
+            await remote.commit({ write: { "Remote.md": "from remote\n" } });
+            await a.write("Local.md", "from local\n");
+          }),
       );
       await step("wait for the startup sync", () =>
         waitForDownload(a, "Remote.md", "from remote\n"),
@@ -50,12 +52,20 @@ export default [
     tags: ["regression"],
     settings: { syncStrategy: "interval", syncInterval: 1 },
     async run({ a, remote, step }) {
-      await step("change the remote and the vault", async () => {
-        await remote.commit({ write: { "Remote.md": "from remote\n" } });
+      // The local change goes first: once the remote one is downloaded, the
+      // same or an earlier sync has uploaded it
+      await step("change the vault and the remote", async () => {
         await a.create("Local.md", "from local\n");
+        await remote.commit({ write: { "Remote.md": "from remote\n" } });
       });
+      // Up to two intervals: one may tick between the two changes
       await step("wait for the interval sync", () =>
-        waitForDownload(a, "Remote.md", "from remote\n", INTERVAL_WAIT_MS),
+        waitForDownload(
+          a,
+          "Remote.md",
+          "from remote\n",
+          2 * INTERVAL_MS + 30_000,
+        ),
       );
       await expectRemote(remote, { "Local.md": "from local\n" });
     },
@@ -67,8 +77,11 @@ export default [
     settings: { syncStrategy: "interval", syncInterval: 1 },
     firstSync: false,
     async run({ a, remote, step }) {
-      await step("wait longer than the interval", () => sleep(75_000));
+      await step("wait longer than the interval", () =>
+        sleep(INTERVAL_MS + 15_000),
+      );
       const log = await a.logTail(100);
+      // Syncs log "Starting sync", first syncs "Starting first sync"
       if (log.some((line) => line.includes("Starting"))) {
         throw new Error(`The interval started a sync:\n${log.join("\n")}`);
       }

@@ -18,7 +18,7 @@ These are the main features of the plugin:
 - Desktop and mobile support
 - Doesn't require `git`
 - Multiple vaults sync
-- Automatic sync on fixed interval
+- Automatic sync on fixed interval and on startup
 - Manual sync
 - Conflict resolution view
 - Sync of configs, plugins and other hidden folders
@@ -88,6 +88,10 @@ This will always work even if sync on interval is enabled.
 If you don't want to see the button you can hide it, just check the plugin settings.
 
 The `Sync with GitHub` command is also available.
+
+The plugin can also sync by itself, every few minutes with the `On Interval` sync strategy, and when Obsidian starts with `Sync on startup`. It does so only once you've done the first sync.
+
+On mobile Obsidian can't run in the background, so it syncs on interval only while it's open. When you come back to it, it syncs right away if the interval passed in the meantime.
 
 ### Conflict resolution
 

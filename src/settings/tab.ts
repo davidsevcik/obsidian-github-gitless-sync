@@ -8,6 +8,7 @@ import {
 } from "obsidian";
 import GitHubSyncPlugin from "src/main";
 import { copyToClipboard } from "src/utils";
+import { validSyncInterval } from "./settings";
 
 export default class GitHubSyncSettingsTab extends PluginSettingTab {
   plugin: GitHubSyncPlugin;
@@ -128,13 +129,11 @@ export default class GitHubSyncSettingsTab extends PluginSettingTab {
           .setPlaceholder("Interval in minutes")
           .setValue(syncInterval)
           .onChange(async (value) => {
-            this.plugin.settings.syncInterval = Math.max(
-              1,
-              parseInt(value) || 1,
+            this.plugin.settings.syncInterval = validSyncInterval(
+              parseInt(value),
             );
             await this.plugin.saveSettings();
-            // Restarts the interval with the new value
-            this.plugin.startSyncInterval();
+            this.plugin.updateSyncInterval();
           }),
       );
     intervalSettings.setDisabled(
@@ -149,8 +148,7 @@ export default class GitHubSyncSettingsTab extends PluginSettingTab {
           intervalSettings.setDisabled(value !== "interval");
           this.plugin.settings.syncStrategy = value;
           await this.plugin.saveSettings();
-          // Stops the interval if the strategy isn't interval anymore
-          this.plugin.startSyncInterval();
+          this.plugin.updateSyncInterval();
         }),
     );
 

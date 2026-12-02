@@ -5,7 +5,11 @@ import {
   normalizePath,
   Notice,
 } from "obsidian";
-import { GitHubSyncSettings, DEFAULT_SETTINGS } from "./settings/settings";
+import {
+  GitHubSyncSettings,
+  DEFAULT_SETTINGS,
+  validSyncInterval,
+} from "./settings/settings";
 import GitHubSyncSettingsTab from "./settings/tab";
 import SyncManager, { ConflictChoice, ConflictFile } from "./sync-manager";
 import Logger from "./logger";
@@ -108,7 +112,7 @@ export default class GitHubSyncPlugin extends Plugin {
     );
     await this.syncManager.loadMetadata();
 
-    this.startSyncInterval();
+    this.updateSyncInterval();
     this.registerDomEvent(document, "visibilitychange", () => {
       if (document.visibilityState === "visible") {
         this.syncIfDue();
@@ -136,6 +140,8 @@ export default class GitHubSyncPlugin extends Plugin {
         this.showSyncRibbonIcon();
       }
 
+      // This also runs when the plugin is enabled or updated while Obsidian
+      // is open, it's a start of the plugin too
       if (this.settings.syncOnStartup) {
         // Not awaited, the sync can take a while and may wait for the user
         // to resolve conflicts
@@ -319,24 +325,24 @@ export default class GitHubSyncPlugin extends Plugin {
   }
 
   syncIntervalMs(): number {
-    // An invalid interval would sync nonstop
-    return Math.max(1, this.settings.syncInterval || 1) * 60 * 1000;
+    return validSyncInterval(this.settings.syncInterval) * 60 * 1000;
   }
 
   /**
-   * Starts syncing on interval if the sync strategy says so, restarting the
-   * interval if it's running. Call it when the strategy or interval change.
+   * Starts, restarts or stops the interval to match the sync strategy and
+   * interval in the settings. Call it when they change.
    */
-  startSyncInterval() {
+  updateSyncInterval() {
     this.stopSyncInterval();
     if (this.settings.syncStrategy !== "interval") {
       return;
     }
+    // Not awaited, a sync may wait for the user to resolve conflicts. One
+    // starting while another runs does nothing.
     this.syncIntervalId = window.setInterval(
       () => this.autoSync(),
       this.syncIntervalMs(),
     );
-    this.registerInterval(this.syncIntervalId);
   }
 
   stopSyncInterval() {
@@ -359,7 +365,8 @@ export default class GitHubSyncPlugin extends Plugin {
       return;
     }
     // Restarted so the interval doesn't fire right after this sync
-    this.startSyncInterval();
+    this.updateSyncInterval();
+    // Not awaited, like the interval
     this.autoSync();
   }
 

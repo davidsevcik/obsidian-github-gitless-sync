@@ -417,7 +417,7 @@ export class Device {
    */
   async isSyncing(): Promise<boolean> {
     return this.evaluate<boolean>(
-      `return !!app.plugins.plugins[args]?.syncManager.syncing;`,
+      `return !!app.plugins.plugins[args]?.syncManager.isSyncing();`,
       PLUGIN_ID,
     );
   }
