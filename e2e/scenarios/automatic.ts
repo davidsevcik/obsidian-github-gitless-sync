@@ -1,6 +1,11 @@
 // Syncs the plugin starts by itself, with the "Sync on startup" setting and
 // the interval sync strategy. The scenarios don't call sync, they wait.
-import { expectLocal, expectRemote, scenario } from "../lib/scenario";
+import {
+  expectEqual,
+  expectLocal,
+  expectRemote,
+  scenario,
+} from "../lib/scenario";
 import { Device } from "../lib/obsidian";
 import { sleep, waitFor } from "../lib/vm";
 
@@ -54,6 +59,7 @@ export default [
     async run({ a, remote, step }) {
       // The local change goes first: once the remote one is downloaded, the
       // same or an earlier sync has uploaded it
+      await a.recordNotices();
       await step("change the vault and the remote", async () => {
         await a.create("Local.md", "from local\n");
         await remote.commit({ write: { "Remote.md": "from remote\n" } });
@@ -68,6 +74,19 @@ export default [
         ),
       );
       await expectRemote(remote, { "Local.md": "from local\n" });
+      // Quiet: no progress, and a tick between the changes would show no
+      // "Nothing to sync"
+      const notices = await a.recordedNotices();
+      expectEqual(
+        notices.filter((n) => !n.startsWith("Sync successful")),
+        [],
+        "notices other than the summary",
+      );
+      expectEqual(
+        notices.some((n) => n.includes("Received: downloaded Remote.md")),
+        true,
+        "a summary of the download was shown",
+      );
     },
   }),
 

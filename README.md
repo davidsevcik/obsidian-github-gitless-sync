@@ -91,6 +91,8 @@ The `Sync with GitHub` command is also available.
 
 The plugin can also sync by itself, every few minutes with the `On Interval` sync strategy, and when Obsidian starts with `Sync on startup`. It does so only once you've done the first sync.
 
+Syncs on interval are quiet: they show the summary when files were sent or received, and errors, but no progress, no "Nothing to sync", and no error when GitHub can't be reached, e.g. offline. The next one tries again.
+
 On mobile Obsidian can't run in the background, so it syncs on interval only while it's open. When you come back to it, it syncs right away if the interval passed in the meantime.
 
 ### Conflict resolution

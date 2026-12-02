@@ -11,7 +11,7 @@ import SyncManager, {
 import Logger from "./logger";
 import { DEFAULT_SETTINGS } from "./settings/settings";
 import { MANIFEST_FILE_NAME } from "./metadata-store";
-import { NewTreeRequestItem } from "./github/client";
+import { NetworkError, NewTreeRequestItem } from "./github/client";
 import { calculateBlobSHA } from "./utils";
 
 const MANIFEST = `.obsidian/${MANIFEST_FILE_NAME}`;
@@ -234,5 +234,72 @@ describe("conflictActionsFor", () => {
       ],
       resolutions: [],
     });
+  });
+});
+
+describe("sync", () => {
+  // The mock notices only log their text
+  const notices = () => {
+    const log = vi.spyOn(console, "log").mockImplementation(() => {});
+    return () =>
+      log.mock.calls
+        .map(([line]) => String(line))
+        .filter((line) => line.startsWith("NOTICE: "))
+        .map((line) => line.slice("NOTICE: ".length));
+  };
+
+  const syncWith = async (
+    result: () => Promise<string>,
+    options: { quiet?: boolean },
+  ) => {
+    const { manager } = createSyncManager({});
+    (manager as any).syncImpl = vi.fn(result);
+    const shown = notices();
+    await manager.sync(options);
+    return shown();
+  };
+
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  it("shows the progress and the summary", async () => {
+    expect(await syncWith(async () => "Nothing to sync", {})).toEqual([
+      "Syncing...",
+      "Nothing to sync",
+    ]);
+  });
+
+  it("shows only the summary of changes when quiet", async () => {
+    const summary = "Sync successful\nReceived: downloaded note.md";
+    expect(await syncWith(async () => summary, { quiet: true })).toEqual([
+      summary,
+    ]);
+  });
+
+  it("shows nothing when quiet and there's nothing to sync", async () => {
+    expect(
+      await syncWith(async () => "Nothing to sync", { quiet: true }),
+    ).toEqual([]);
+  });
+
+  it("doesn't show not reaching GitHub when quiet", async () => {
+    const offline = async (): Promise<string> => {
+      throw new NetworkError("net::ERR_INTERNET_DISCONNECTED");
+    };
+    expect(await syncWith(offline, { quiet: true })).toEqual([]);
+    expect(await syncWith(offline, {})).toEqual([
+      "Syncing...",
+      "Error syncing. Error: net::ERR_INTERNET_DISCONNECTED",
+    ]);
+  });
+
+  it("shows other errors when quiet", async () => {
+    const failing = async (): Promise<string> => {
+      throw new Error("Remote manifest is missing");
+    };
+    expect(await syncWith(failing, { quiet: true })).toEqual([
+      "Error syncing. Error: Remote manifest is missing",
+    ]);
   });
 });

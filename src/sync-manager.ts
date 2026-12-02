@@ -8,6 +8,7 @@ import {
 } from "obsidian";
 import GithubClient, {
   GetTreeResponseItem,
+  NetworkError,
   NewTreeRequestItem,
   RepoContent,
 } from "./github/client";
@@ -22,6 +23,7 @@ import {
   CommitChanges,
   buildCommitMessage,
   buildSyncSummary,
+  NOTHING_TO_SYNC,
 } from "./commit-message";
 import Logger, { LOG_FILE_NAME } from "./logger";
 import {
@@ -866,30 +868,38 @@ export default class SyncManager {
 
   /**
    * Syncs local and remote folders.
-   * @returns
+   * @param quiet Shows only the summary of the changes and errors other than
+   * not reaching GitHub, for syncs the plugin starts by itself often
    */
-  async sync() {
+  async sync({ quiet = false } = {}) {
     if (this.syncing) {
       this.logger.info("Sync already in progress");
       // We're already syncing, nothing to do
       return;
     }
 
-    const notice = new Notice("Syncing...");
+    const notice = quiet ? null : new Notice("Syncing...");
     this.syncing = true;
     try {
       const summary = await this.syncImpl();
       // Shown only if sync doesn't fail
-      new Notice(summary, 5000);
+      if (!quiet || summary !== NOTHING_TO_SYNC) {
+        new Notice(summary, 5000);
+      }
     } catch (err) {
-      // Show the error to the user, it's not automatically dismissed to make sure
-      // the user sees it.
-      new Notice(`Error syncing. ${err}`);
+      if (quiet && err instanceof NetworkError) {
+        // Likely offline, the next sync will try again
+        await this.logger.warn("Can't reach GitHub", String(err));
+      } else {
+        // Show the error to the user, it's not automatically dismissed to make sure
+        // the user sees it.
+        new Notice(`Error syncing. ${err}`);
+      }
     }
     // We might have downloaded a new .gitignore
     await this.gitignore.load();
     this.syncing = false;
-    notice.hide();
+    notice?.hide();
   }
 
   private async syncImpl(): Promise<string> {
