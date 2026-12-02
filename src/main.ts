@@ -40,13 +40,23 @@ export default class GitHubSyncPlugin extends Plugin {
   // By keeping them here we can recreate it easily.
   private conflicts: ConflictFile[] = [];
 
+  private syncIntervalId: number | null = null;
+  // When the last sync started. Timers don't run while the app is in the
+  // background on mobile, so when it comes back we use it to sync if the
+  // interval passed in the meantime.
+  private lastSyncStart = Date.now();
+
+  isConfigured(): boolean {
+    return (
+      this.settings.githubToken !== "" &&
+      this.settings.githubOwner !== "" &&
+      this.settings.githubRepo !== "" &&
+      this.settings.githubBranch !== ""
+    );
+  }
+
   async onUserEnable() {
-    if (
-      this.settings.githubToken === "" ||
-      this.settings.githubOwner === "" ||
-      this.settings.githubRepo === "" ||
-      this.settings.githubBranch === ""
-    ) {
+    if (!this.isConfigured()) {
       new Notice("Go to settings to configure syncing");
     }
   }
@@ -98,9 +108,12 @@ export default class GitHubSyncPlugin extends Plugin {
     );
     await this.syncManager.loadMetadata();
 
-    if (this.settings.syncStrategy == "interval") {
-      this.restartSyncInterval();
-    }
+    this.startSyncInterval();
+    this.registerDomEvent(document, "visibilitychange", () => {
+      if (document.visibilityState === "visible") {
+        this.syncIfDue();
+      }
+    });
 
     this.app.workspace.onLayoutReady(async () => {
       // Create the events handling only after tha layout is ready to avoid
@@ -122,6 +135,12 @@ export default class GitHubSyncPlugin extends Plugin {
       if (this.settings.showSyncRibbonButton) {
         this.showSyncRibbonIcon();
       }
+
+      if (this.settings.syncOnStartup) {
+        // Not awaited, the sync can take a while and may wait for the user
+        // to resolve conflicts
+        this.autoSync();
+      }
     });
 
     this.addCommand({
@@ -142,15 +161,11 @@ export default class GitHubSyncPlugin extends Plugin {
   }
 
   async sync() {
-    if (
-      this.settings.githubToken === "" ||
-      this.settings.githubOwner === "" ||
-      this.settings.githubRepo === "" ||
-      this.settings.githubBranch === ""
-    ) {
+    if (!this.isConfigured()) {
       new Notice("Sync plugin not configured");
       return;
     }
+    this.lastSyncStart = Date.now();
     if (this.settings.firstSync) {
       const notice = new Notice("Syncing...");
       try {
@@ -179,6 +194,19 @@ export default class GitHubSyncPlugin extends Plugin {
       await this.syncManager.sync();
     }
     this.updateStatusBarItem();
+  }
+
+  /**
+   * Syncs the plugin starts by itself, on startup and on interval.
+   */
+  async autoSync() {
+    // The first sync decides whether the local files or the remote ones are
+    // kept, the user must start it. Without settings there's nothing to sync
+    // with, and a notice every time would only be noise.
+    if (!this.isConfigured() || this.settings.firstSync) {
+      return;
+    }
+    await this.sync();
   }
 
   async onunload() {
@@ -290,27 +318,57 @@ export default class GitHubSyncPlugin extends Plugin {
     await this.saveData(this.settings);
   }
 
-  // Proxy methods from sync manager to ease handling the interval
-  // when settings are changed
+  syncIntervalMs(): number {
+    // An invalid interval would sync nonstop
+    return Math.max(1, this.settings.syncInterval || 1) * 60 * 1000;
+  }
+
+  /**
+   * Starts syncing on interval if the sync strategy says so, restarting the
+   * interval if it's running. Call it when the strategy or interval change.
+   */
   startSyncInterval() {
-    const intervalID = this.syncManager.startSyncInterval(
-      this.settings.syncInterval,
+    this.stopSyncInterval();
+    if (this.settings.syncStrategy !== "interval") {
+      return;
+    }
+    this.syncIntervalId = window.setInterval(
+      () => this.autoSync(),
+      this.syncIntervalMs(),
     );
-    this.registerInterval(intervalID);
+    this.registerInterval(this.syncIntervalId);
   }
 
   stopSyncInterval() {
-    this.syncManager.stopSyncInterval();
+    if (this.syncIntervalId !== null) {
+      window.clearInterval(this.syncIntervalId);
+      this.syncIntervalId = null;
+    }
   }
 
-  restartSyncInterval() {
-    this.syncManager.stopSyncInterval();
-    this.syncManager.startSyncInterval(this.settings.syncInterval);
+  /**
+   * Syncs if the interval passed since the last sync. The app doesn't run
+   * timers while it's in the background on mobile, this catches up when it
+   * comes back.
+   */
+  syncIfDue() {
+    if (this.settings.syncStrategy !== "interval") {
+      return;
+    }
+    if (Date.now() - this.lastSyncStart < this.syncIntervalMs()) {
+      return;
+    }
+    // Restarted so the interval doesn't fire right after this sync
+    this.startSyncInterval();
+    this.autoSync();
   }
 
   async reset() {
-    this.settings = DEFAULT_SETTINGS;
-    this.saveSettings();
+    this.stopSyncInterval();
+    // The sync manager and the client share the settings object, it must be
+    // changed in place
+    Object.assign(this.settings, DEFAULT_SETTINGS);
+    await this.saveSettings();
     await this.syncManager.resetMetadata();
   }
 }

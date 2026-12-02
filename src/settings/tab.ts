@@ -128,10 +128,13 @@ export default class GitHubSyncSettingsTab extends PluginSettingTab {
           .setPlaceholder("Interval in minutes")
           .setValue(syncInterval)
           .onChange(async (value) => {
-            this.plugin.settings.syncInterval = parseInt(value) || 1;
+            this.plugin.settings.syncInterval = Math.max(
+              1,
+              parseInt(value) || 1,
+            );
             await this.plugin.saveSettings();
-            // We need to restart the interval if the value is changed
-            this.plugin.restartSyncInterval();
+            // Restarts the interval with the new value
+            this.plugin.startSyncInterval();
           }),
       );
     intervalSettings.setDisabled(
@@ -146,17 +149,14 @@ export default class GitHubSyncSettingsTab extends PluginSettingTab {
           intervalSettings.setDisabled(value !== "interval");
           this.plugin.settings.syncStrategy = value;
           await this.plugin.saveSettings();
-          if (value === "interval") {
-            this.plugin.startSyncInterval();
-          } else {
-            this.plugin.stopSyncInterval();
-          }
+          // Stops the interval if the strategy isn't interval anymore
+          this.plugin.startSyncInterval();
         }),
     );
 
     new Setting(containerEl)
       .setName("Sync on startup")
-      .setDesc("Download up to date files from remote on startup")
+      .setDesc("Sync with GitHub when Obsidian starts")
       .addToggle((toggle) => {
         toggle
           .setValue(this.plugin.settings.syncOnStartup)

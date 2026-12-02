@@ -413,6 +413,16 @@ export class Device {
   }
 
   /**
+   * Whether a sync is running, also one the plugin started by itself.
+   */
+  async isSyncing(): Promise<boolean> {
+    return this.evaluate<boolean>(
+      `return !!app.plugins.plugins[args]?.syncManager.syncing;`,
+      PLUGIN_ID,
+    );
+  }
+
+  /**
    * Syncs like the "Sync with GitHub" command and waits for it to end.
    * Fails if the sync shows an error, unless it's expected.
    */
