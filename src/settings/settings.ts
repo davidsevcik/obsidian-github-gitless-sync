@@ -22,6 +22,21 @@ export interface GitHubSyncSettings {
   enableLogging: boolean;
 }
 
+// Above this many minutes the interval in milliseconds overflows the 32 bits
+// timers take, and they fire right away
+const MAX_SYNC_INTERVAL = Math.floor(2 ** 31 / (60 * 1000)) - 1;
+
+/**
+ * The sync interval in minutes to use for a value the user entered. An
+ * invalid one would sync nonstop.
+ */
+export function validSyncInterval(minutes: number): number {
+  if (!Number.isFinite(minutes) || minutes < 1) {
+    return 1;
+  }
+  return Math.min(Math.floor(minutes), MAX_SYNC_INTERVAL);
+}
+
 export const DEFAULT_SETTINGS: GitHubSyncSettings = {
   firstSync: true,
   githubToken: "",

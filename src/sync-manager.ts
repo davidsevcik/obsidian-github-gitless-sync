@@ -860,6 +860,10 @@ export default class SyncManager {
     });
   }
 
+  isSyncing(): boolean {
+    return this.syncing;
+  }
+
   /**
    * Syncs local and remote folders.
    * @returns
