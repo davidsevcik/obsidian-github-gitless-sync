@@ -18,7 +18,7 @@ import MetadataStore, {
   MANIFEST_FILE_NAME,
 } from "./metadata-store";
 import EventsListener from "./events-listener";
-import { GitHubSyncSettings, PLUGIN_ID } from "./settings/settings";
+import { GitHubSyncSettings } from "./settings/settings";
 import {
   CommitChanges,
   buildCommitMessage,
@@ -480,7 +480,7 @@ export default class SyncManager {
       `${configDir}/workspace-mobile.json`,
       // Our own settings, they contain the token and the first sync state
       // the user just set on this device.
-      `${configDir}/plugins/${PLUGIN_ID}/data.json`,
+      ...this.gitignore.pluginSettingsPaths(),
     ].includes(filePath);
   }
 
@@ -1165,7 +1165,7 @@ export default class SyncManager {
       // deletion of those files in the vault.
       !manifestIsOutdated &&
       // The commit removes our settings, they contain the token
-      !files[this.gitignore.pluginSettingsPath()]
+      !this.gitignore.pluginSettingsPaths().some((path) => files[path])
     ) {
       // Only the vault changed, a commit would have nothing but a new
       // manifest with the same files
@@ -1538,11 +1538,13 @@ export default class SyncManager {
     // Our settings must never be in the remote as they contain the GitHub token.
     // Older versions of the plugin synced them together with the other configs,
     // if that's the case we remove them.
-    const pluginSettings = treeFiles[this.gitignore.pluginSettingsPath()];
-    if (pluginSettings) {
-      pluginSettings.sha = null;
-      delete pluginSettings.content;
-      changes.deleted.push(pluginSettings.path);
+    for (const settingsPath of this.gitignore.pluginSettingsPaths()) {
+      const pluginSettings = treeFiles[settingsPath];
+      if (pluginSettings) {
+        pluginSettings.sha = null;
+        delete pluginSettings.content;
+        changes.deleted.push(pluginSettings.path);
+      }
     }
 
     // Update local sync time

@@ -1,12 +1,13 @@
-# GitHub Gitless Sync
+# GitHub API Sync
 
 Plugin to sync a GitHub repository with an Obsidian vault.
 
 > [!NOTE]
 > This is a fork of [GitHub Gitless Sync](https://github.com/silvanocerza/github-gitless-sync) by
 > [Silvano Cerza](https://silvanocerza.com), maintained by David Sevcik and modified since November 2026.
-> It's not the version you find in the Obsidian community plugins, see [what's different](#changes-from-the-original-plugin).
-> If you have a problem with this fork don't report it to the original project, open an issue [here](https://github.com/davidsevcik/github-gitless-sync/issues).
+> Up to version 1.1.4 it had the same name as the original, see [how to update](#updating-from-github-gitless-sync)
+> and [what's different](#changes-from-the-original-plugin).
+> If you have a problem with this fork don't report it to the original project, open an issue [here](https://github.com/davidsevcik/obsidian-github-gitless-sync/issues).
 
 I highly recommend not using this plugin with another sync service.
 This might create problems for this plugin when determining what needs to be synced between remote repository and local vault.
@@ -24,28 +25,46 @@ These are the main features of the plugin:
 - Sync of configs, plugins and other hidden folders
 - Excluding files with a `.gitignore`
 
+## Requirements
+
+You need a GitHub account, a free one is enough, and a repository to sync with.
+
+The plugin connects only to GitHub, through its API, to read and write the files of that repository.
+It sends nothing to anyone else, and has no telemetry. Your GitHub token is saved in the settings of the plugin in your vault.
+
 ## Installation
 
-This fork is not available as a community plugin, searching for it in Obsidian installs the original plugin.
+This plugin is not available as a community plugin yet.
 
 The easiest way to install it, and to keep it updated, is with [BRAT](https://github.com/TfTHacker/obsidian42-brat):
 
 1. Install the BRAT community plugin and enable it
 2. Run the `BRAT: Add a beta plugin for testing` command
-3. Enter `davidsevcik/github-gitless-sync`
+3. Enter `davidsevcik/obsidian-github-gitless-sync`
 
 You can also install it manually by downloading `main.js`, `manifest.json` and `styles.css` from the
-[latest release](https://github.com/davidsevcik/github-gitless-sync/releases/latest) and copying them to
-the `.obsidian/plugins/github-gitless-sync` folder of your vault.
+[latest release](https://github.com/davidsevcik/obsidian-github-gitless-sync/releases/latest) and copying them to
+the `.obsidian/plugins/github-api-sync` folder of your vault.
+
+### Updating from GitHub Gitless Sync
+
+Up to version 1.1.4 this plugin was called GitHub Gitless Sync, like the original one. For Obsidian this is a new plugin,
+so it doesn't update the old one. To switch, from the original plugin too, do this on each device:
+
+1. Sync with the old plugin, then disable it but **don't uninstall it yet**
+2. Install this plugin and enable it. It takes over the settings of the old plugin and keeps syncing from where that left off,
+   there's no need to repeat the first sync
+3. Uninstall the old plugin
+4. If you had set hotkeys for the commands of the old plugin, set them again
 
 > [!WARNING]
-> This fork has the same plugin ID as the original one, so you can't have both installed in the same vault.
-> If the original plugin releases a newer version Obsidian might offer to update to it, don't do that
-> or it will replace this fork.
+> Never enable both in the same vault, this plugin doesn't start if the old one is enabled.
+> The old plugin doesn't know that the settings of this one contain your GitHub token: with config sync enabled it
+> would upload them to your repository.
 
 ### Issues
 
-If you find any problem please open an [issue](https://github.com/davidsevcik/github-gitless-sync/issues) with as many details as possible.
+If you find any problem please open an [issue](https://github.com/davidsevcik/obsidian-github-gitless-sync/issues) with as many details as possible.
 
 Please also provide logs if possible, you can copy them from the settings page. Remember to enable logging first.
 
@@ -225,7 +244,7 @@ You can still commit to the repository outside of Obsidian, with git, on the Git
 
 Contributions are obviously accepted.
 
-Bug fixes are always welcome, new feature must be discussed first. Open an [issue](https://github.com/davidsevcik/github-gitless-sync/issues) and let's talk in that case.
+Bug fixes are always welcome, new feature must be discussed first. Open an [issue](https://github.com/davidsevcik/obsidian-github-gitless-sync/issues) and let's talk in that case.
 
 If your change makes sense for the original plugin too, consider contributing it [there](https://github.com/silvanocerza/github-gitless-sync).
 

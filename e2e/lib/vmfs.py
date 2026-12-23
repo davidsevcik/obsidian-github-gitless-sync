@@ -16,7 +16,7 @@ import re
 import shutil
 import sys
 
-PLUGIN_ID = "github-gitless-sync"
+PLUGIN_ID = "github-api-sync"
 PLUGIN_FILES = ["main.js", "manifest.json", "styles.css"]
 VAULT_NAME = re.compile(r"^e2e-[a-z0-9]+$")
 OBSIDIAN_CONFIG = os.path.expanduser(

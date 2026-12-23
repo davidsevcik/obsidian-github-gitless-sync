@@ -9,7 +9,7 @@ export const config = {
   // Repository the tests sync with, each scenario uses its own branch
   repo: process.env.E2E_REPO ?? "kitt-assist/tmp",
   branchPrefix: "e2e/",
-  pluginId: "github-gitless-sync",
+  pluginId: "github-api-sync",
 };
 
 /**

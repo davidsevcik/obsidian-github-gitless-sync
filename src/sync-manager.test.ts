@@ -9,7 +9,11 @@ import SyncManager, {
   conflictActionsFor,
 } from "./sync-manager";
 import Logger from "./logger";
-import { DEFAULT_SETTINGS, PLUGIN_ID } from "./settings/settings";
+import {
+  DEFAULT_SETTINGS,
+  LEGACY_PLUGIN_ID,
+  PLUGIN_ID,
+} from "./settings/settings";
 import { MANIFEST_FILE_NAME } from "./metadata-store";
 import { NetworkError, NewTreeRequestItem } from "./github/client";
 import { calculateBlobSHA } from "./utils";
@@ -313,8 +317,11 @@ describe("syncing with a remote", () => {
     ).toContain("git.md");
   });
 
-  it("removes the plugin settings from the remote even if it only downloads", async () => {
-    const settings = `.obsidian/plugins/${PLUGIN_ID}/data.json`;
+  it.each([
+    PLUGIN_ID,
+    LEGACY_PLUGIN_ID,
+  ])("removes the settings of %s from the remote even if it only downloads", async (id) => {
+    const settings = `.obsidian/plugins/${id}/data.json`;
     const { client, sync, uploaded } = await createSyncedDevice({
       synced: { "note.md": "old" },
       remote: { "note.md": "new", [settings]: "{}" },

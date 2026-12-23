@@ -13,6 +13,7 @@ import {
 import GitHubSyncSettingsTab from "./settings/tab";
 import SyncManager, { ConflictChoice, ConflictFile } from "./sync-manager";
 import Logger from "./logger";
+import { isLegacyPluginEnabled, loadLegacySettings } from "./legacy-plugin";
 import {
   ConflictsResolutionView,
   CONFLICTS_RESOLUTION_VIEW_TYPE,
@@ -58,7 +59,8 @@ export default class GitHubSyncPlugin extends Plugin {
   }
 
   async onUserEnable() {
-    if (!this.isConfigured()) {
+    // There are no settings if onload stopped because of the old plugin
+    if (this.settings && !this.isConfigured()) {
       new Notice("Go to settings to configure syncing");
     }
   }
@@ -90,6 +92,15 @@ export default class GitHubSyncPlugin extends Plugin {
   }
 
   async onload() {
+    if (isLegacyPluginEnabled(this.app)) {
+      // Stop before saving our settings too. The old plugin doesn't know they
+      // contain the token, it would sync them with the other configs.
+      new Notice(
+        "GitHub API Sync replaces GitHub Gitless Sync. Disable GitHub Gitless Sync, then turn GitHub API Sync off and on again to take over its settings.",
+        0,
+      );
+      return;
+    }
     await this.loadSettings();
 
     this.logger = new Logger(this.app.vault, this.settings.enableLogging);
@@ -311,7 +322,16 @@ export default class GitHubSyncPlugin extends Plugin {
   }
 
   async loadSettings() {
-    this.settings = Object.assign({}, DEFAULT_SETTINGS, await this.loadData());
+    const saved = await this.loadData();
+    const legacy = saved ? null : await loadLegacySettings(this.app.vault);
+    this.settings = Object.assign({}, DEFAULT_SETTINGS, saved ?? legacy);
+    if (legacy) {
+      await this.saveSettings();
+      new Notice(
+        "GitHub API Sync took over the settings of GitHub Gitless Sync, you can uninstall that now.",
+        0,
+      );
+    }
   }
 
   async saveSettings() {
