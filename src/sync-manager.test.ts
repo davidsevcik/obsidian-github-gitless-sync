@@ -9,10 +9,11 @@ import SyncManager, {
   conflictActionsFor,
 } from "./sync-manager";
 import Logger from "./logger";
-import { DEFAULT_SETTINGS } from "./settings/settings";
+import { DEFAULT_SETTINGS, PLUGIN_ID } from "./settings/settings";
 import { MANIFEST_FILE_NAME } from "./metadata-store";
 import { NetworkError, NewTreeRequestItem } from "./github/client";
 import { calculateBlobSHA } from "./utils";
+import { BlobWriter, TextReader, ZipWriter } from "@zip.js/zip.js";
 
 const MANIFEST = `.obsidian/${MANIFEST_FILE_NAME}`;
 
@@ -208,6 +209,203 @@ describe("loadConflictFile", () => {
     expect(
       (await manager.loadConflictFile("notes.md", "remote-sha")).binary,
     ).toBe(true);
+  });
+});
+
+describe("syncing with a remote", () => {
+  const sha = (content: string) =>
+    calculateBlobSHA(new TextEncoder().encode(content));
+
+  /// A device in sync with the remote, apart from the given differences
+  const createSyncedDevice = async ({
+    synced,
+    local = synced,
+    remote = synced,
+    // The files the remote manifest knows about
+    manifest = remote,
+  }: {
+    synced: Record<string, string>;
+    local?: Record<string, string>;
+    remote?: Record<string, string>;
+    manifest?: Record<string, string>;
+  }) => {
+    const track = async (files: Record<string, string>, lastModified: number) =>
+      Object.fromEntries(
+        await Promise.all(
+          Object.entries(files).map(async ([filePath, content]) => [
+            filePath,
+            {
+              path: filePath,
+              sha: await sha(content),
+              dirty: false,
+              justDownloaded: false,
+              lastModified,
+            },
+          ]),
+        ),
+      );
+    const blobs: Record<string, string> = {
+      "manifest-sha": JSON.stringify({
+        lastSync: 1,
+        files: await track(manifest, 2),
+      }),
+    };
+    const tree: Record<string, unknown> = {
+      [MANIFEST]: { path: MANIFEST, sha: "manifest-sha" },
+    };
+    for (const [filePath, content] of Object.entries(remote)) {
+      blobs[await sha(content)] = content;
+      tree[filePath] = { path: filePath, sha: await sha(content) };
+    }
+    const device = createSyncManager(local, blobs);
+    const { client } = device.manager as any;
+    client.getRepoContent = vi.fn(async () => ({
+      files: tree,
+      sha: "tree-sha",
+      headSha: "head-sha",
+    }));
+    device.metadata().files = await track(synced, 1);
+    device.metadata().syncedWith = "o/r@main";
+    return {
+      ...device,
+      client,
+      sync: () => (device.manager as any).syncImpl() as Promise<string>,
+      read: (filePath: string) =>
+        fs.readFileSync(path.join(vaultDir, filePath), "utf8"),
+    };
+  };
+
+  it("doesn't commit when it only downloads", async () => {
+    const { client, metadata, read, sync } = await createSyncedDevice({
+      synced: { "note.md": "old" },
+      remote: { "note.md": "new", "other.md": "other" },
+    });
+    expect(await sync()).toContain("Received: 2 downloaded");
+    expect(read("note.md")).toBe("new");
+    expect(read("other.md")).toBe("other");
+    expect(client.createCommit).not.toHaveBeenCalled();
+    expect(metadata().lastSync).toBeGreaterThan(0);
+    // The next sync has nothing to do
+    expect(await sync()).toBe("Nothing to sync");
+  });
+
+  it("commits what it uploads", async () => {
+    const { client, sync, uploaded } = await createSyncedDevice({
+      synced: { "note.md": "old" },
+      local: { "note.md": "new" },
+    });
+    await sync();
+    expect(client.createCommit).toHaveBeenCalledOnce();
+    expect(uploaded.tree.map((file) => file.path)).toContain("note.md");
+  });
+
+  it("commits the manifest if it misses changes made outside of the plugin", async () => {
+    const { client, sync, uploaded } = await createSyncedDevice({
+      synced: { "note.md": "old" },
+      remote: { "note.md": "old", "git.md": "from git" },
+      manifest: { "note.md": "old" },
+    });
+    await sync();
+    expect(client.createCommit).toHaveBeenCalledOnce();
+    expect(uploaded.tree.map((file) => file.path)).toEqual([MANIFEST]);
+    expect(
+      Object.keys(JSON.parse(uploaded.tree[0].content!).files),
+    ).toContain("git.md");
+  });
+
+  it("removes the plugin settings from the remote even if it only downloads", async () => {
+    const settings = `.obsidian/plugins/${PLUGIN_ID}/data.json`;
+    const { client, sync, uploaded } = await createSyncedDevice({
+      synced: { "note.md": "old" },
+      remote: { "note.md": "new", [settings]: "{}" },
+    });
+    await sync();
+    expect(client.createCommit).toHaveBeenCalledOnce();
+    expect(uploaded.tree.find((file) => file.path === settings)?.sha).toBe(
+      null,
+    );
+    expect(fs.existsSync(path.join(vaultDir, settings))).toBe(false);
+  });
+
+  it("clears the dirty flag of the files it uploads", async () => {
+    const { metadata, sync } = await createSyncedDevice({
+      synced: { "note.md": "old", "undone.md": "same" },
+      local: { "note.md": "new", "undone.md": "same" },
+    });
+    metadata().files["note.md"].dirty = true;
+    // Edited, then edited back
+    metadata().files["undone.md"].dirty = true;
+    await sync();
+    expect(metadata().files["note.md"].dirty).toBe(false);
+    expect(metadata().files["undone.md"].dirty).toBe(false);
+  });
+
+  it("keeps the dirty flag of a file edited while it's uploaded", async () => {
+    const { client, metadata, sync } = await createSyncedDevice({
+      synced: { "note.md": "old" },
+      local: { "note.md": "new" },
+    });
+    client.updateBranchHead = vi.fn(async () => {
+      // What the events listener does
+      metadata().files["note.md"].lastModified = Date.now();
+      metadata().files["note.md"].dirty = true;
+    });
+    metadata().files["note.md"].dirty = true;
+    await sync();
+    expect(metadata().files["note.md"].dirty).toBe(true);
+  });
+
+  it("keeps the dirty flag if the sync fails", async () => {
+    const { client, metadata, sync } = await createSyncedDevice({
+      synced: { "note.md": "old" },
+      local: { "note.md": "new" },
+    });
+    client.updateBranchHead = vi.fn(async () => {
+      throw new Error("The branch moved");
+    });
+    metadata().files["note.md"].dirty = true;
+    await expect(sync()).rejects.toThrow("The branch moved");
+    expect(metadata().files["note.md"].dirty).toBe(true);
+  });
+
+  it("extracts one file at a time in the first sync", async () => {
+    const names = ["a.md", "b.md", "Folder/c.md"];
+    const zip = new ZipWriter(new BlobWriter());
+    for (const name of names) {
+      await zip.add(`o-r-sha/${name}`, new TextReader(`content of ${name}`));
+    }
+    const archive = await (await zip.close()).arrayBuffer();
+
+    const { manager, metadata } = createSyncManager({});
+    const internals = manager as any;
+    internals.client.downloadRepositoryArchive = vi.fn(async () => archive);
+    let writing = 0;
+    let mostWriting = 0;
+    const { adapter } = internals.vault;
+    Object.defineProperty(internals.vault, "adapter", {
+      value: {
+        ...adapter,
+        writeBinary: async (filePath: string, data: ArrayBuffer) => {
+          writing++;
+          mostWriting = Math.max(mostWriting, writing);
+          await new Promise((resolve) => setTimeout(resolve, 5));
+          await adapter.writeBinary(filePath, data);
+          writing--;
+        },
+      },
+    });
+
+    const tree = Object.fromEntries(
+      [...names, MANIFEST].map((name) => [name, { path: name, sha: name }]),
+    );
+    await internals.firstSyncFromRemote(tree, "tree-sha");
+    expect(mostWriting).toBe(1);
+    for (const name of names) {
+      expect(fs.readFileSync(path.join(vaultDir, name), "utf8")).toBe(
+        `content of ${name}`,
+      );
+      expect(metadata().files[name].sha).toBe(name);
+    }
   });
 });
 

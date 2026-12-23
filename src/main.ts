@@ -28,8 +28,6 @@ export default class GitHubSyncPlugin extends Plugin {
   conflictsRibbonIcon: HTMLElement | null = null;
 
   activeLeafChangeListener: EventRef | null = null;
-  vaultCreateListener: EventRef | null = null;
-  vaultModifyListener: EventRef | null = null;
 
   // Called in ConflictResolutionView when the user solves all the conflicts.
   // This is initialized every time we open the view to set new conflicts so
@@ -235,16 +233,8 @@ export default class GitHubSyncPlugin extends Plugin {
         () => this.updateStatusBarItem(),
       );
     }
-    if (!this.vaultCreateListener) {
-      this.vaultCreateListener = this.app.vault.on("create", () => {
-        this.updateStatusBarItem();
-      });
-    }
-    if (!this.vaultModifyListener) {
-      this.vaultModifyListener = this.app.vault.on("modify", () => {
-        this.updateStatusBarItem();
-      });
-    }
+    // Changes to the files update it too, see EventsListener.start
+    this.updateStatusBarItem();
   }
 
   hideStatusBarItem() {

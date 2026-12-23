@@ -7,6 +7,16 @@ import {
 } from "fs";
 import * as path from "path";
 
+// Obsidian adds these to all arrays
+Object.assign(Array.prototype, {
+  contains(this: unknown[], item: unknown) {
+    return this.includes(item);
+  },
+  last(this: unknown[]) {
+    return this[this.length - 1];
+  },
+});
+
 // Mock Obsidian's Vault class
 export class Vault {
   configDir: string;

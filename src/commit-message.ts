@@ -34,7 +34,7 @@ export function buildCommitMessage(
 
   if (total === 0) {
     // Nothing changed in the remote apart from the manifest, this happens
-    // when the device only downloaded files.
+    // when the device only downloaded files changed outside of the plugin.
     return firstSync
       ? `First sync from ${device}`
       : `Sync metadata from ${device}`;

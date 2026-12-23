@@ -374,11 +374,13 @@ export default class SyncManager {
    *
    * @param remoteMetadata Metadata read from the remote manifest, it's updated in place
    * @param remoteTree All files in the remote repository
+   *
+   * @returns true if there were changes, so the remote manifest is outdated
    */
   private async applyExternalChanges(
     remoteMetadata: Metadata,
     remoteTree: { [key: string]: GetTreeResponseItem },
-  ) {
+  ): Promise<boolean> {
     const manifestPath = `${this.vault.configDir}/${MANIFEST_FILE_NAME}`;
     const changed: string[] = [];
     // We don't know when the change has been made, only that it's not older
@@ -428,12 +430,14 @@ export default class SyncManager {
         delete remoteMetadata.files[filePath];
       });
 
-    if (changed.length > 0 || deleted.length > 0) {
-      await this.logger.info("Found changes made outside of the plugin", {
-        changed,
-        deleted,
-      });
+    if (changed.length === 0 && deleted.length === 0) {
+      return false;
     }
+    await this.logger.info("Found changes made outside of the plugin", {
+      changed,
+      deleted,
+    });
+    return true;
   }
 
   /**
@@ -619,110 +623,110 @@ export default class SyncManager {
       await this.metadataStore.save();
     }
 
-    await Promise.all(
-      entries.map(async (entry: Entry) => {
-        // All repo ZIPs contain a root directory that contains all the content
-        // of that repo, we need to ignore that directory so we strip the first
-        // folder segment from the path
-        const pathParts = entry.filename.split("/");
-        const targetPath =
-          pathParts.length > 1 ? pathParts.slice(1).join("/") : entry.filename;
+    // One at a time, extracting them all at once keeps the content of the whole
+    // repository in memory, which crashes Obsidian if it's large
+    for (const entry of entries) {
+      // All repo ZIPs contain a root directory that contains all the content
+      // of that repo, we need to ignore that directory so we strip the first
+      // folder segment from the path
+      const pathParts = entry.filename.split("/");
+      const targetPath =
+        pathParts.length > 1 ? pathParts.slice(1).join("/") : entry.filename;
 
-        if (targetPath === "") {
-          // Must be the root folder, skip it.
-          // This is really important as that would lead us to try and
-          // create the folder "/" and crash Obsidian
-          return;
-        }
+      if (targetPath === "") {
+        // Must be the root folder, skip it.
+        // This is really important as that would lead us to try and
+        // create the folder "/" and crash Obsidian
+        continue;
+      }
 
-        if (
-          !this.settings.syncConfigDir &&
-          targetPath.startsWith(`${this.vault.configDir}/`) &&
-          targetPath !== `${this.vault.configDir}/${MANIFEST_FILE_NAME}`
-        ) {
-          // The user doesn't want to sync configs, leave the local ones alone
-          await this.logger.info("Skipped config", { targetPath });
-          return;
-        }
+      if (
+        !this.settings.syncConfigDir &&
+        targetPath.startsWith(`${this.vault.configDir}/`) &&
+        targetPath !== `${this.vault.configDir}/${MANIFEST_FILE_NAME}`
+      ) {
+        // The user doesn't want to sync configs, leave the local ones alone
+        await this.logger.info("Skipped config", { targetPath });
+        continue;
+      }
 
-        if (this.isDeviceSpecificConfig(targetPath)) {
-          // Even when syncing configs these files must stay as they are locally.
-          // The local config dir is never empty, when it conflicts with the
-          // remote one the remote wins for everything but these.
-          await this.logger.info("Skipped device specific config", {
-            targetPath,
-          });
-          return;
-        }
+      if (this.isDeviceSpecificConfig(targetPath)) {
+        // Even when syncing configs these files must stay as they are locally.
+        // The local config dir is never empty, when it conflicts with the
+        // remote one the remote wins for everything but these.
+        await this.logger.info("Skipped device specific config", {
+          targetPath,
+        });
+        continue;
+      }
 
-        if (this.gitignore.ignores(targetPath)) {
-          await this.logger.info("Skipped ignored file", { targetPath });
-          return;
-        }
+      if (this.gitignore.ignores(targetPath)) {
+        await this.logger.info("Skipped ignored file", { targetPath });
+        continue;
+      }
 
-        if (entry.directory) {
-          const normalizedPath = normalizePath(targetPath);
-          await this.vault.adapter.mkdir(normalizedPath);
-          await this.logger.info("Created directory", {
-            normalizedPath,
-          });
-          return;
-        }
-
-        if (targetPath === `${this.vault.configDir}/${LOG_FILE_NAME}`) {
-          // We don't want to download the log file if the user synced it in the past.
-          // This is necessary because in the past we forgot to ignore the log file
-          // from syncing if the user enabled configs sync.
-          // To avoid downloading it we ignore it if still present in the remote repo.
-          return;
-        }
-
-        if (
-          targetPath !== GITIGNORE_FILE_NAME &&
-          targetPath.split("/").last()?.startsWith(".")
-        ) {
-          // We must skip hidden files as that creates issues with syncing.
-          // This is fine as users can't edit hidden files in Obsidian anyway.
-          // The .gitignore is the exception since we need its rules.
-          await this.logger.info("Skipping hidden file", targetPath);
-          return;
-        }
-
-        const writer = new Uint8ArrayWriter();
-        await entry.getData!(writer);
-        const data = await writer.getData();
-        const dir = targetPath.split("/").splice(0, -1).join("/");
-        if (dir !== "") {
-          const normalizedDir = normalizePath(dir);
-          await this.vault.adapter.mkdir(normalizedDir);
-          await this.logger.info("Created directory", {
-            normalizedDir,
-          });
-        }
-
+      if (entry.directory) {
         const normalizedPath = normalizePath(targetPath);
-        // The metadata must be updated before writing, so the events
-        // listener knows the write is ours when it gets its event
-        this.metadataStore.data.files[normalizedPath] = {
-          path: normalizedPath,
-          sha: files[normalizedPath].sha,
-          dirty: false,
-          justDownloaded: true,
-          lastModified: Date.now(),
-        };
-        try {
-          await this.vault.adapter.writeBinary(normalizedPath, data);
-        } catch (err) {
-          delete this.metadataStore.data.files[normalizedPath];
-          throw err;
-        }
-        await this.logger.info("Written file", {
+        await this.vault.adapter.mkdir(normalizedPath);
+        await this.logger.info("Created directory", {
           normalizedPath,
         });
-        downloaded.push(normalizedPath);
-        await this.metadataStore.save();
-      }),
-    );
+        continue;
+      }
+
+      if (targetPath === `${this.vault.configDir}/${LOG_FILE_NAME}`) {
+        // We don't want to download the log file if the user synced it in the past.
+        // This is necessary because in the past we forgot to ignore the log file
+        // from syncing if the user enabled configs sync.
+        // To avoid downloading it we ignore it if still present in the remote repo.
+        continue;
+      }
+
+      if (
+        targetPath !== GITIGNORE_FILE_NAME &&
+        targetPath.split("/").last()?.startsWith(".")
+      ) {
+        // We must skip hidden files as that creates issues with syncing.
+        // This is fine as users can't edit hidden files in Obsidian anyway.
+        // The .gitignore is the exception since we need its rules.
+        await this.logger.info("Skipping hidden file", targetPath);
+        continue;
+      }
+
+      const writer = new Uint8ArrayWriter();
+      await entry.getData!(writer);
+      const data = await writer.getData();
+      const dir = targetPath.split("/").splice(0, -1).join("/");
+      if (dir !== "") {
+        const normalizedDir = normalizePath(dir);
+        await this.vault.adapter.mkdir(normalizedDir);
+        await this.logger.info("Created directory", {
+          normalizedDir,
+        });
+      }
+
+      const normalizedPath = normalizePath(targetPath);
+      // The metadata must be updated before writing, so the events
+      // listener knows the write is ours when it gets its event
+      this.metadataStore.data.files[normalizedPath] = {
+        path: normalizedPath,
+        sha: files[normalizedPath].sha,
+        dirty: false,
+        justDownloaded: true,
+        lastModified: Date.now(),
+      };
+      try {
+        await this.vault.adapter.writeBinary(normalizedPath, data);
+      } catch (err) {
+        delete this.metadataStore.data.files[normalizedPath];
+        throw err;
+      }
+      await this.logger.info("Written file", {
+        normalizedPath,
+      });
+      downloaded.push(normalizedPath);
+      await this.metadataStore.save();
+    }
 
     await this.logger.info("Extracted zip");
 
@@ -939,7 +943,10 @@ export default class SyncManager {
 
     // Commits not made by this plugin don't update the manifest, so it might
     // not know about all the changes in the remote.
-    await this.applyExternalChanges(remoteMetadata, files);
+    let manifestIsOutdated = await this.applyExternalChanges(
+      remoteMetadata,
+      files,
+    );
     // Ignored files that are still tracked remotely must be left alone
     this.removeIgnoredFiles(remoteMetadata.files);
 
@@ -1013,7 +1020,9 @@ export default class SyncManager {
       gitignoreDownloaded.push(GITIGNORE_FILE_NAME);
       await this.gitignore.load();
       // Files the old rules ignored might not be ignored anymore
-      await this.applyExternalChanges(remoteMetadata, files);
+      if (await this.applyExternalChanges(remoteMetadata, files)) {
+        manifestIsOutdated = true;
+      }
       this.removeIgnoredFiles(this.metadataStore.data.files);
       this.removeIgnoredFiles(remoteMetadata.files);
       conflictActions = conflictActions.filter(
@@ -1136,6 +1145,39 @@ export default class SyncManager {
         }),
     ]);
 
+    const received = {
+      downloaded: [
+        ...gitignoreDownloaded,
+        ...actions
+          .filter((action) => action.type === "download")
+          .map((action) => action.filePath),
+      ],
+      deleted: actions
+        .filter((action) => action.type === "delete_local")
+        .map((action) => action.filePath),
+    };
+
+    const changesRemote = actions.some(
+      (action) => action.type === "upload" || action.type === "delete_remote",
+    );
+    if (
+      !changesRemote &&
+      // The changes made outside of the plugin must get in the manifest. Until
+      // they do each sync takes them as just made, so they'd win over the
+      // deletion of those files in the vault.
+      !manifestIsOutdated &&
+      // The commit removes our settings, they contain the token
+      !files[this.gitignore.pluginSettingsPath()]
+    ) {
+      // Only the vault changed, a commit would have nothing but a new
+      // manifest with the same files
+      await this.logger.info("No changes to commit");
+      this.metadataStore.data.lastSync = Date.now();
+      this.metadataStore.data.syncedWith = this.remoteId();
+      await this.metadataStore.save();
+      return buildSyncSummary({ added: [], updated: [], deleted: [] }, received);
+    }
+
     const uploads = actions
       .filter((action) => action.type === "upload")
       .map((action) => action.filePath);
@@ -1154,17 +1196,7 @@ export default class SyncManager {
       changes,
       conflictResolutions,
     );
-    return buildSyncSummary(sent, {
-      downloaded: [
-        ...gitignoreDownloaded,
-        ...actions
-          .filter((action) => action.type === "download")
-          .map((action) => action.filePath),
-      ],
-      deleted: actions
-        .filter((action) => action.type === "delete_local")
-        .map((action) => action.filePath),
-    });
+    return buildSyncSummary(sent, received);
   }
 
   /**
@@ -1315,6 +1347,7 @@ export default class SyncManager {
           // there are no actions to take.
           // We calculate the SHA at the moment instead of using the one stored in the
           // metadata file cause we update that only when the file is uploaded or downloaded.
+          localFile.dirty = false;
           return;
         }
 
@@ -1534,6 +1567,13 @@ export default class SyncManager {
     // We also do that right before creating the new tree because we need the SHAs of those blob to
     // correctly create it.
     const newSHAs: { [key: string]: string | null } = {};
+    // To find the files the user edits while we're uploading them
+    const lastModified = new Map(
+      Object.keys(treeFiles).map((filePath: string) => [
+        filePath,
+        this.metadataStore.data.files[filePath]?.lastModified,
+      ]),
+    );
     const uploadedBlobs = new Set<string>();
     await Promise.all(
       Object.keys(treeFiles)
@@ -1589,7 +1629,11 @@ export default class SyncManager {
       Object.keys(newSHAs)
         .filter((filePath: string) => metadata.files[filePath])
         .forEach((filePath: string) => {
-          metadata.files[filePath].sha = newSHAs[filePath];
+          const file = metadata.files[filePath];
+          file.sha = newSHAs[filePath];
+          if (file.lastModified === lastModified.get(filePath)) {
+            file.dirty = false;
+          }
         });
       metadata.syncedWith = this.remoteId();
     };

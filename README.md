@@ -145,8 +145,11 @@ has ever been, create a new token and delete the old one.
 
 ### Sync commits
 
-Each sync that changes something creates a commit in your repository. Its message tells which files
+Each sync that changes something in your repository creates a commit. Its message tells which files
 have been added, updated and deleted, and the device that did it.
+
+A sync that only downloads files doesn't create one, unless they were changed outside of the plugin: the first device that
+gets them commits its metadata file, so the plugin knows about those files.
 
 By default the device is identified by its platform, like `macOS` or `iOS`. You can set a different
 name for each device in the settings.
@@ -177,18 +180,21 @@ That will completely wipe all the sync metadata so you'll have to repeat the fir
 
 ## Changes from the original plugin
 
-This fork started from version 1.0.7 of the original plugin. These are the differences:
+This fork started from version 1.0.7 of the original plugin, and includes the fixes made there until December 2026. These are the differences from 1.0.7:
 
 - The first sync downloads the configs of the remote repository in a new vault, if config sync is enabled
 - Files added or removed in the config folder, and in any other hidden folder, are synced. For example when installing or uninstalling a plugin
 - Files added or removed while Obsidian is closed, or by other apps, are synced too
-- Conflict handling set to overwrite the local or the remote file does so. In the original plugin both settings uploaded the local file
+- Conflict handling set to overwrite the local or the remote file does so, instead of always uploading the local file. This is fixed in the original plugin too, but not released yet
 - An edit made after a sync downloaded the file is never mistaken for the download, so a deletion on another device can't win over it
 - Files can be excluded from syncing with a `.gitignore`
 - The settings of this plugin, that contain the GitHub token, are never synced
 - Deleted files are deleted from the other devices too, and are tracked for 30 days instead of forever
 - A sync can't revert the changes of the previous one, or overwrite changes made to the remote repository while syncing
 - Sync commits and notifications tell which files changed, and commits tell the device too
+- Syncs that only download files don't create a commit
+- The first sync of a large repository doesn't run out of memory
+- The status bar doesn't say "Outdated" for files that have been synced
 - Changes committed to the remote repository outside of the plugin, with git, on the GitHub website or by GitHub Actions, are synced too
 
 ## FAQs
