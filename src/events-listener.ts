@@ -22,10 +22,30 @@ export default class EventsListener {
     // We need to register all the events we subscribe to so they can
     // be correctly detached when the plugin is unloaded too.
     // If we don't they might be left hanging and cause issues.
-    plugin.registerEvent(this.vault.on("create", this.onCreate.bind(this)));
-    plugin.registerEvent(this.vault.on("delete", this.onDelete.bind(this)));
-    plugin.registerEvent(this.vault.on("modify", this.onModify.bind(this)));
-    plugin.registerEvent(this.vault.on("rename", this.onRename.bind(this)));
+    //
+    // The status bar shows the state of the active file, so it must be updated
+    // only once the handler has updated the metadata.
+    const updateStatusBar = () => plugin.updateStatusBarItem();
+    plugin.registerEvent(
+      this.vault.on("create", (file) =>
+        this.onCreate(file).then(updateStatusBar),
+      ),
+    );
+    plugin.registerEvent(
+      this.vault.on("delete", (file) =>
+        this.onDelete(file).then(updateStatusBar),
+      ),
+    );
+    plugin.registerEvent(
+      this.vault.on("modify", (file) =>
+        this.onModify(file).then(updateStatusBar),
+      ),
+    );
+    plugin.registerEvent(
+      this.vault.on("rename", (file, oldPath) =>
+        this.onRename(file, oldPath).then(updateStatusBar),
+      ),
+    );
   }
 
   private async onCreate(file: TAbstractFile) {
