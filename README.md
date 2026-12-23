@@ -148,8 +148,8 @@ has ever been, create a new token and delete the old one.
 Each sync that changes something in your repository creates a commit. Its message tells which files
 have been added, updated and deleted, and the device that did it.
 
-A sync that only downloads files doesn't create one, unless they were changed outside of the plugin: the first device that
-gets them commits its metadata file, so the plugin knows about those files.
+A sync that only downloads files doesn't create one, unless they were changed outside of the plugin: the
+first device that gets them commits its metadata file, so the plugin knows about those files.
 
 By default the device is identified by its platform, like `macOS` or `iOS`. You can set a different
 name for each device in the settings.

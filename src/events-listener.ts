@@ -25,25 +25,26 @@ export default class EventsListener {
     //
     // The status bar shows the state of the active file, so it must be updated
     // only once the handler has updated the metadata.
-    const updateStatusBar = () => plugin.updateStatusBarItem();
+    const thenUpdateStatusBar = (handled: Promise<void>) =>
+      handled.then(() => plugin.updateStatusBarItem());
     plugin.registerEvent(
       this.vault.on("create", (file) =>
-        this.onCreate(file).then(updateStatusBar),
+        thenUpdateStatusBar(this.onCreate(file)),
       ),
     );
     plugin.registerEvent(
       this.vault.on("delete", (file) =>
-        this.onDelete(file).then(updateStatusBar),
+        thenUpdateStatusBar(this.onDelete(file)),
       ),
     );
     plugin.registerEvent(
       this.vault.on("modify", (file) =>
-        this.onModify(file).then(updateStatusBar),
+        thenUpdateStatusBar(this.onModify(file)),
       ),
     );
     plugin.registerEvent(
       this.vault.on("rename", (file, oldPath) =>
-        this.onRename(file, oldPath).then(updateStatusBar),
+        thenUpdateStatusBar(this.onRename(file, oldPath)),
       ),
     );
   }
