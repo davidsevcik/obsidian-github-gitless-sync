@@ -1,10 +1,10 @@
 {
-  "id": "github-gitless-sync",
-  "name": "GitHub Gitless Sync",
+  "id": "github-api-sync",
+  "name": "GitHub API Sync",
   "version": "1.0.7-beta",
   "minAppVersion": "1.7.7",
-  "description": "Sync a GitHub repository with vaults on different platforms without requiring git. Fork of Silvano Cerza's plugin adding config and hidden folders sync, .gitignore support and safer syncing.",
+  "description": "Sync your vault with a GitHub repository on desktop and mobile through the GitHub API, without git. Fork of Silvano Cerza's GitHub Gitless Sync with .gitignore support, hidden folders sync and safer syncing.",
   "author": "David Sevcik",
-  "authorUrl": "https://github.com/davidsevcik/github-gitless-sync",
+  "authorUrl": "https://github.com/davidsevcik/obsidian-github-gitless-sync",
   "isDesktopOnly": false
 }

@@ -216,3 +216,9 @@
     border: 1px solid var(--background-modifier-border);
     border-radius: var(--radius-s);
 }
+
+/* Holds the text to copy where there's no Clipboard API, out of sight */
+.github-api-sync-clipboard {
+    position: absolute;
+    left: -9999px;
+}

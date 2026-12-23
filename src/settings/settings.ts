@@ -1,5 +1,7 @@
 // Must be the same as the id in manifest.json
-export const PLUGIN_ID = "github-gitless-sync" as const;
+export const PLUGIN_ID = "github-api-sync" as const;
+// The ID this plugin had up to version 1.1.4, it's the one of the original plugin
+export const LEGACY_PLUGIN_ID = "github-gitless-sync" as const;
 
 export interface GitHubSyncSettings {
   firstSync: boolean;

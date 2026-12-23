@@ -1,7 +1,7 @@
 import { Vault } from "obsidian";
 import ignore, { Ignore } from "ignore";
 import { MANIFEST_FILE_NAME } from "./metadata-store";
-import { PLUGIN_ID } from "./settings/settings";
+import { LEGACY_PLUGIN_ID, PLUGIN_ID } from "./settings/settings";
 
 export const GITIGNORE_FILE_NAME = ".gitignore" as const;
 
@@ -36,10 +36,13 @@ export default class GitIgnore {
   }
 
   /**
-   * Path to the file this plugin stores its settings in.
+   * Paths to the files this plugin stores its settings in. The one with the old
+   * ID stays in the vault until the user uninstalls it, with the token in it.
    */
-  pluginSettingsPath(): string {
-    return `${this.vault.configDir}/plugins/${PLUGIN_ID}/data.json`;
+  pluginSettingsPaths(): string[] {
+    return [PLUGIN_ID, LEGACY_PLUGIN_ID].map(
+      (id) => `${this.vault.configDir}/plugins/${id}/data.json`,
+    );
   }
 
   /**
@@ -55,7 +58,7 @@ export default class GitIgnore {
       // syncing would break.
       return false;
     }
-    if (filePath === this.pluginSettingsPath()) {
+    if (this.pluginSettingsPaths().includes(filePath)) {
       // Our own settings are never synced, they contain the GitHub token
       // and settings that are specific to this device.
       return true;

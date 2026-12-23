@@ -6,6 +6,9 @@ import SplitView from "./split-view/split-view";
 import UnifiedView from "./unified-view/unified-view";
 import { confirmAcceptAll } from "./confirm-accept-all";
 
+// The original plugin has the same type, and Obsidian refuses to register it
+// twice. Keep it: it stops that plugin from loading while this one is running,
+// they can't both sync the same vault.
 export const CONFLICTS_RESOLUTION_VIEW_TYPE = "conflicts-resolution-view";
 
 export class ConflictsResolutionView extends ItemView {

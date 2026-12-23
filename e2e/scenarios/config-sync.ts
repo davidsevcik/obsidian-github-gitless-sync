@@ -38,20 +38,20 @@ export default [
       await step("A syncs", () => a.sync());
       const files = await remote.files(true);
       for (const path of [
-        ".obsidian/plugins/github-gitless-sync/data.json",
+        ".obsidian/plugins/github-api-sync/data.json",
         ".obsidian/workspace.json",
       ]) {
         if (files[path]) {
           throw new Error(`${path} is in the remote`);
         }
       }
-      if (!files[".obsidian/plugins/github-gitless-sync/manifest.json"]) {
+      if (!files[".obsidian/plugins/github-api-sync/manifest.json"]) {
         throw new Error("The plugin files are not in the remote");
       }
       await step("B keeps its own settings", async () => {
         await b.sync();
         const settings = JSON.parse(
-          (await b.read(".obsidian/plugins/github-gitless-sync/data.json")) ??
+          (await b.read(".obsidian/plugins/github-api-sync/data.json")) ??
             "{}",
         );
         if (settings.deviceName !== "B") {
