@@ -355,6 +355,77 @@ describe("syncing with a remote", () => {
     expect(metadata().files["note.md"].dirty).toBe(true);
   });
 
+  it("doesn't lose an edit made while other files are downloaded", async () => {
+    const { client, manager, metadata, read, sync, uploaded } =
+      await createSyncedDevice({
+        synced: { "note.md": "old", "other.md": "old" },
+        local: { "note.md": "new", "other.md": "old" },
+        remote: { "note.md": "old", "other.md": "changed" },
+      });
+    const { getBlob } = client;
+    client.getBlob = vi.fn(async (request: { sha: string }) => {
+      if (request.sha === (await sha("changed"))) {
+        // The content to upload has already been read. This is what
+        // the editor and the events listener do.
+        fs.writeFileSync(path.join(vaultDir, "note.md"), "newer");
+        metadata().files["note.md"].lastModified = Date.now();
+        metadata().files["note.md"].dirty = true;
+      }
+      return await getBlob(request);
+    });
+    await sync();
+    expect(uploaded.tree.find((file) => file.path === "note.md")?.content).toBe(
+      "new",
+    );
+    expect(metadata().files["note.md"].sha).toBe(await sha("new"));
+    expect(metadata().files["note.md"].dirty).toBe(true);
+
+    // The next sync uploads the edit instead of overwriting it
+    const manifest = uploaded.tree.find((file) => file.path === MANIFEST)!;
+    client.getBlob = vi.fn(async () => ({
+      content: Buffer.from(manifest.content!).toString("base64"),
+    }));
+    const { files } = await client.getRepoContent();
+    files["note.md"].sha = await sha("new");
+    await (manager as any).syncImpl();
+    expect(read("note.md")).toBe("newer");
+    expect(uploaded.tree.find((file) => file.path === "note.md")?.content).toBe(
+      "newer",
+    );
+    expect(metadata().files["note.md"].dirty).toBe(false);
+  });
+
+  it("tracks the empty files it uploads", async () => {
+    const { metadata, sync, uploaded } = await createSyncedDevice({
+      synced: { "note.md": "old", "image.png": "old" },
+      local: { "note.md": "", "image.png": "" },
+    });
+    for (const filePath of ["note.md", "image.png"]) {
+      metadata().files[filePath].dirty = true;
+    }
+    await sync();
+    for (const filePath of ["note.md", "image.png"]) {
+      expect(
+        uploaded.tree.find((file) => file.path === filePath)?.content,
+      ).toBe("");
+      expect(metadata().files[filePath].sha).toBe(await sha(""));
+      expect(metadata().files[filePath].dirty).toBe(false);
+    }
+    expect(uploaded.blobs).toEqual([]);
+  });
+
+  it("tracks the local SHA of a text file that is not valid UTF-8", async () => {
+    const { metadata, sync } = await createSyncedDevice({
+      synced: { "note.md": "old" },
+    });
+    const latin1 = Buffer.from("caf\xe9", "latin1");
+    fs.writeFileSync(path.join(vaultDir, "note.md"), latin1);
+    metadata().files["note.md"].dirty = true;
+    await sync();
+    expect(metadata().files["note.md"].sha).toBe(await calculateBlobSHA(latin1));
+    expect(metadata().files["note.md"].dirty).toBe(false);
+  });
+
   it("keeps the dirty flag if the sync fails", async () => {
     const { client, metadata, sync } = await createSyncedDevice({
       synced: { "note.md": "old" },

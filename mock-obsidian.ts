@@ -17,10 +17,18 @@ Object.assign(Array.prototype, {
   },
 });
 
+// Mock files and folders
+export class TAbstractFile {
+  constructor(public path: string) {}
+}
+export class TFile extends TAbstractFile {}
+export class TFolder extends TAbstractFile {}
+
 // Mock Obsidian's Vault class
 export class Vault {
   configDir: string;
   private rootPath: string;
+  private listeners: Record<string, ((...args: any[]) => unknown)[]> = {};
 
   constructor(rootPath: string) {
     this.rootPath = rootPath;
@@ -39,6 +47,18 @@ export class Vault {
 
   getRoot() {
     return { path: this.rootPath };
+  }
+
+  on(name: string, callback: (...args: any[]) => unknown): EventRef {
+    (this.listeners[name] ??= []).push(callback);
+    return name;
+  }
+
+  // Unlike the real one it can be awaited, to wait for the async listeners
+  async trigger(name: string, ...args: unknown[]) {
+    await Promise.all(
+      (this.listeners[name] ?? []).map((callback) => callback(...args)),
+    );
   }
 
   get adapter() {

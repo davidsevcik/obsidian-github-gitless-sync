@@ -1070,13 +1070,11 @@ export default class SyncManager {
     if (actions.length === 0) {
       // Nothing to sync
       await this.logger.info("Nothing to sync");
-      this.metadataStore.data.syncedWith = this.remoteId();
-      await this.metadataStore.save();
-      return buildSyncSummary(
-        { added: [], updated: [], deleted: [] },
+      return await this.finishWithoutCommit({
         // The .gitignore might have been the only change
-        { downloaded: gitignoreDownloaded, deleted: [] },
-      );
+        downloaded: gitignoreDownloaded,
+        deleted: [],
+      });
     }
     await this.logger.info("Actions to sync", actions);
 
@@ -1172,10 +1170,7 @@ export default class SyncManager {
       // Only the vault changed, a commit would have nothing but a new
       // manifest with the same files
       await this.logger.info("No changes to commit");
-      this.metadataStore.data.lastSync = Date.now();
-      this.metadataStore.data.syncedWith = this.remoteId();
-      await this.metadataStore.save();
-      return buildSyncSummary({ added: [], updated: [], deleted: [] }, received);
+      return await this.finishWithoutCommit(received);
     }
 
     const uploads = actions
@@ -1197,6 +1192,21 @@ export default class SyncManager {
       conflictResolutions,
     );
     return buildSyncSummary(sent, received);
+  }
+
+  /**
+   * Ends a sync that has nothing to change in the remote.
+   * @param received files the sync downloaded and deleted in the vault
+   * @returns Summary of the sync
+   */
+  private async finishWithoutCommit(received: {
+    downloaded: string[];
+    deleted: string[];
+  }): Promise<string> {
+    this.metadataStore.data.lastSync = Date.now();
+    this.metadataStore.data.syncedWith = this.remoteId();
+    await this.metadataStore.save();
+    return buildSyncSummary({ added: [], updated: [], deleted: [] }, received);
   }
 
   /**
@@ -1567,8 +1577,10 @@ export default class SyncManager {
     // We also do that right before creating the new tree because we need the SHAs of those blob to
     // correctly create it.
     const newSHAs: { [key: string]: string | null } = {};
-    // To find the files the user edits while we're uploading them
-    const lastModified = new Map(
+    // Files the user edited after we read the content to upload
+    const editedFiles = new Set<string>();
+    // To find the ones edited from now on
+    const lastModifiedBeforeUpload = new Map(
       Object.keys(treeFiles).map((filePath: string) => [
         filePath,
         this.metadataStore.data.files[filePath]?.lastModified,
@@ -1579,7 +1591,7 @@ export default class SyncManager {
       Object.keys(treeFiles)
         .filter(
           (filePath: string) =>
-            treeFiles[filePath].content ||
+            treeFiles[filePath].content !== undefined ||
             conflictResolutions.some((c) => c.filePath === filePath),
         )
         .map(async (filePath: string) => {
@@ -1592,13 +1604,41 @@ export default class SyncManager {
           // I don't fully trust file extensions as they're not completely reliable
           // to determine the file type, though I feel it's ok to compromise and rely
           // on them if it makes the plugin handle upload better on certain devices.
-          if (hasTextExtension(filePath)) {
-            newSHAs[filePath] =
+          // Empty files have no bytes to lose, there's no need to create a blob.
+          if (
+            hasTextExtension(filePath) ||
+            treeFiles[filePath].content === ""
+          ) {
+            const content =
               resolution !== undefined
-                ? await calculateBlobSHA(
-                    new TextEncoder().encode(resolution.content),
-                  )
-                : await this.calculateSHA(filePath);
+                ? resolution.content
+                : treeFiles[filePath].content!;
+            const uploadedSHA = await calculateBlobSHA(
+              new TextEncoder().encode(content),
+            );
+            newSHAs[filePath] = uploadedSHA;
+            if (resolution !== undefined) {
+              return;
+            }
+            // We read the content before downloading other files, the user might
+            // have edited the file since then. If we tracked the SHA of the edit
+            // we'd believe it's in the remote, and the next sync would overwrite
+            // it with what we're uploading now.
+            const localSHA = await this.calculateSHA(filePath);
+            if (localSHA === uploadedSHA) {
+              return;
+            }
+            if (
+              localSHA === null ||
+              (await this.vault.adapter.read(normalizePath(filePath))) !==
+                content
+            ) {
+              editedFiles.add(filePath);
+            } else {
+              // Same text but different bytes, the file is not valid UTF-8.
+              // Track the local SHA, or we'd upload it again in each sync.
+              newSHAs[filePath] = localSHA;
+            }
             return;
           }
 
@@ -1631,7 +1671,10 @@ export default class SyncManager {
         .forEach((filePath: string) => {
           const file = metadata.files[filePath];
           file.sha = newSHAs[filePath];
-          if (file.lastModified === lastModified.get(filePath)) {
+          if (
+            !editedFiles.has(filePath) &&
+            file.lastModified === lastModifiedBeforeUpload.get(filePath)
+          ) {
             file.dirty = false;
           }
         });
